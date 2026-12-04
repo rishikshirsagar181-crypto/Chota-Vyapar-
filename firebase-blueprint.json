@@ -1,0 +1,274 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile mapping Firebase UID to active shop membership.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "activeShopId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "activeShopId"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Registered shop/business profile, GST settings, counters, and backup metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "shopCategory": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "gstin": { "type": "string", "maxLength": 15 },
+        "stateCode": { "type": "string", "maxLength": 4 },
+        "stateName": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 200 },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "accountNo": { "type": "string", "maxLength": 40 },
+        "ifsc": { "type": "string", "maxLength": 20 },
+        "salePrefix": { "type": "string", "maxLength": 24 },
+        "purchasePrefix": { "type": "string", "maxLength": 24 },
+        "terms": { "type": "string", "maxLength": 1000 },
+        "nextSaleSeq": { "type": "number" },
+        "nextPurchaseSeq": { "type": "number" },
+        "nextVoucherSeq": { "type": "number" },
+        "backupScheduleHours": { "type": "number" },
+        "lastBackupAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "ownerUid", "companyName", "stateCode", "stateName"]
+    },
+    "ShopMember": {
+      "title": "ShopMember",
+      "description": "Shop staff member with RBAC role (admin or cashier).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "cashier"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "addedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "email", "displayName", "role", "status"]
+    },
+    "ShopInvite": {
+      "title": "ShopInvite",
+      "description": "Pending staff invite created by a Shop Admin for a Cashier or Co-Admin email.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "shopName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "cashier"] },
+        "invitedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "shopId", "shopName", "email", "role", "invitedByUid"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "Inventory SKU with GST slab, HSN, and bounded batch list.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "hsn": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "maxLength": 20 },
+        "gstRate": { "type": "number" },
+        "minStock": { "type": "number" },
+        "defaultScheme": { "type": "string", "maxLength": 32 },
+        "batches": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "shopId", "name", "hsn", "unit", "gstRate", "batches"]
+    },
+    "Party": {
+      "title": "Party",
+      "description": "Customer or supplier party record with GSTIN and opening balance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "enum": ["Customer", "Supplier", "Both"] },
+        "mobile": { "type": "string", "maxLength": 24 },
+        "gstin": { "type": "string", "maxLength": 15 },
+        "stateCode": { "type": "string", "maxLength": 4 },
+        "stateName": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "openingBalance": { "type": "number" },
+        "openingBalanceType": { "type": "string", "enum": ["Dr", "Cr"] },
+        "createdAt": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "shopId", "name", "type", "stateCode", "stateName"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "GST Sales or Purchase invoice with line items and tax totals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "invoiceNo": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["SALE", "PURCHASE"] },
+        "date": { "type": "string", "maxLength": 20 },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 200 },
+        "taxMode": { "type": "string", "enum": ["CGST_SGST", "IGST"] },
+        "items": { "type": "array" },
+        "grandTotal": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Credit", "Bank"] },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "shopId", "invoiceNo", "type", "date", "partyId", "partyName", "items", "grandTotal"]
+    },
+    "LedgerPayment": {
+      "title": "LedgerPayment",
+      "description": "Khata payment or receipt voucher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "voucherNo": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string", "maxLength": 20 },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 200 },
+        "direction": { "type": "string", "enum": ["RECEIPT", "PAYMENT"] },
+        "mode": { "type": "string", "enum": ["Cash", "UPI", "Bank"] },
+        "amount": { "type": "number" },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "shopId", "voucherNo", "date", "partyId", "direction", "mode", "amount"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Stock quantity movement ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 200 },
+        "batchId": { "type": "string", "maxLength": 128 },
+        "batchNo": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["OPENING", "SALE", "PURCHASE", "ADJUSTMENT"] },
+        "qtyDelta": { "type": "number" },
+        "refNo": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "shopId", "date", "itemId", "batchId", "type", "qtyDelta", "refNo"]
+    },
+    "ParkedBill": {
+      "title": "ParkedBill",
+      "description": "Held/parked customer billing tab for simultaneous multi-customer billing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 120 },
+        "billType": { "type": "string", "enum": ["SALE", "PURCHASE"] },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "items": { "type": "array" },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "shopId", "label", "billType", "items", "updatedByUid"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail recording every create, edit, delete, backup, or auth event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorRole": { "type": "string", "enum": ["admin", "cashier"] },
+        "action": { "type": "string", "enum": ["CREATE", "UPDATE", "DELETE", "BACKUP", "RESTORE", "AUTH"] },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "entityName": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "shopId", "actorUid", "actorRole", "action", "entityType", "entityId", "summary"]
+    },
+    "ShopBackup": {
+      "title": "ShopBackup",
+      "description": "Automated or manual full-shop snapshot stored for point-in-time recovery.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "trigger": { "type": "string", "enum": ["AUTO", "MANUAL"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "itemCount": { "type": "number" },
+        "partyCount": { "type": "number" },
+        "invoiceCount": { "type": "number" },
+        "snapshot": { "type": "object" }
+      },
+      "required": ["id", "shopId", "trigger", "createdByUid", "snapshot"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile linking Firebase Auth UID to active shop."
+    },
+    "/shopInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ShopInvite" },
+      "description": "Pending staff invitations managed by Shop Admins."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Shop business configuration and sequence counters."
+    },
+    "/shops/{shopId}/members/{uid}": {
+      "schema": { "$ref": "#/entities/ShopMember" },
+      "description": "Role-based access membership (admin or cashier) for a shop."
+    },
+    "/shops/{shopId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/Item" },
+      "description": "Shop item master catalog with batch stock and expiry."
+    },
+    "/shops/{shopId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/Party" },
+      "description": "Shop customer and supplier parties."
+    },
+    "/shops/{shopId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Shop GST sales and purchase invoices."
+    },
+    "/shops/{shopId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/LedgerPayment" },
+      "description": "Shop Khata receipts and supplier payments."
+    },
+    "/shops/{shopId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Stock movement log entries."
+    },
+    "/shops/{shopId}/parkedBills/{billId}": {
+      "schema": { "$ref": "#/entities/ParkedBill" },
+      "description": "Held/parked multi-tab customer bills."
+    },
+    "/shops/{shopId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit log for every edit/delete."
+    },
+    "/shops/{shopId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/ShopBackup" },
+      "description": "Automated and manual shop backups."
+    }
+  }
+}
