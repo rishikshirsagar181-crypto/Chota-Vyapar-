@@ -182,11 +182,174 @@ export function buildUPIUri(params: {
   am: number;
   tn: string;
 }): string {
-  const cleanPa = params.pa.trim() || 'vyaparmarg@upi';
+  const cleanPa = params.pa.trim();
+  if (!cleanPa) return '';
   const cleanPn = encodeURIComponent(params.pn.trim() || 'Merchant');
   const amount = Math.max(0, params.am).toFixed(2);
   const note = encodeURIComponent(params.tn);
   return `upi://pay?pa=${cleanPa}&pn=${cleanPn}&am=${amount}&tn=${note}&cu=INR`;
+}
+
+export function isDecimalUnit(unit: string): boolean {
+  const u = unit.trim().toUpperCase();
+  return ['KG', 'LTR', 'GM', 'G', 'ML', 'MTR', 'FT', 'TON', 'QTL'].includes(u);
+}
+
+export function formatWhatsAppPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.startsWith('0') && digits.length === 11) return `91${digits.slice(1)}`;
+  return digits;
+}
+
+export function buildWhatsAppBillUrl(params: {
+  phone?: string;
+  shopName: string;
+  invoiceNo: string;
+  date: string;
+  partyName: string;
+  grandTotal: number;
+  paidAmount: number;
+  balanceAmount: number;
+  upiId?: string;
+  isReturn?: boolean;
+}): string {
+  const lines = [
+    `*${params.shopName}*`,
+    `${params.isReturn ? 'Credit Note' : 'Tax Invoice'}: *${params.invoiceNo}*`,
+    `Date: ${formatDateIN(params.date)}`,
+    `Party: ${params.partyName}`,
+    `Total Amount: *${formatINR(params.grandTotal)}*`,
+    `Paid: ${formatINR(params.paidAmount)}`,
+  ];
+  if (params.balanceAmount > 0.01) {
+    lines.push(`Balance Due: *${formatINR(params.balanceAmount)}*`);
+  }
+  if (params.upiId?.trim() && params.balanceAmount > 0.01) {
+    lines.push(`Pay via UPI: ${params.upiId.trim()}`);
+  }
+  lines.push('Thank you for your business!');
+  const text = encodeURIComponent(lines.join('\n'));
+  const waPhone = params.phone ? formatWhatsAppPhone(params.phone) : '';
+  return waPhone ? `https://wa.me/${waPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
+
+export function buildWhatsAppReminderUrl(params: {
+  phone?: string;
+  shopName: string;
+  partyName: string;
+  amount: number;
+  type: 'Dr' | 'Cr';
+  upiId?: string;
+}): string {
+  const lines = [
+    `Namaste ${params.partyName},`,
+    `Friendly reminder from *${params.shopName}*:`,
+    params.type === 'Dr'
+      ? `Your pending Khata balance is *${formatINR(params.amount)}*.`
+      : `Your current Khata credit balance is *${formatINR(params.amount)}*.`,
+  ];
+  if (params.type === 'Dr' && params.upiId?.trim()) {
+    lines.push(`You can pay anytime via UPI ID: *${params.upiId.trim()}*`);
+  }
+  lines.push('Thank you!');
+  const text = encodeURIComponent(lines.join('\n'));
+  const waPhone = params.phone ? formatWhatsAppPhone(params.phone) : '';
+  return waPhone ? `https://wa.me/${waPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+}
+
+/**
+ * Compresses an uploaded image file onto a square/bounded canvas so it fits cleanly
+ * inside Firestore documents (< 45 KB data URL) without external storage latency.
+ */
+export function compressImageToDataUrl(
+  file: File,
+  maxSize = 180,
+  quality = 0.78
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable.'));
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > 45000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+        }
+        if (dataUrl.length > 52000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function parseCSVRows(text: string): string[][] {
+  const clean = text.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let curRow: string[] = [];
+  let curCell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    const next = clean[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        curCell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        curCell += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        curRow.push(curCell.trim());
+        curCell = '';
+      } else if (ch === '\r' && next === '\n') {
+        curRow.push(curCell.trim());
+        if (curRow.some((c) => c !== '')) rows.push(curRow);
+        curRow = [];
+        curCell = '';
+        i++;
+      } else if (ch === '\n' || ch === '\r') {
+        curRow.push(curCell.trim());
+        if (curRow.some((c) => c !== '')) rows.push(curRow);
+        curRow = [];
+        curCell = '';
+      } else {
+        curCell += ch;
+      }
+    }
+  }
+  if (curCell !== '' || curRow.length > 0) {
+    curRow.push(curCell.trim());
+    if (curRow.some((c) => c !== '')) rows.push(curRow);
+  }
+  return rows;
 }
 
 export function exportToCSV(filename: string, headers: string[], rows: (string | number)[][]): void {

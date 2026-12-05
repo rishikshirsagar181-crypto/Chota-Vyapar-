@@ -19,6 +19,8 @@ import {
   Clock,
   LogOut,
   AlertCircle,
+  MoreHorizontal,
+  Building2,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ERPProvider, useERP } from './context/ERPContext';
@@ -37,26 +39,30 @@ import { AuditLogsView } from './components/AuditLogsView';
 import { BackupsView } from './components/BackupsView';
 import { SettingsView } from './components/SettingsView';
 import { InvoicePrintModal } from './components/InvoicePrintModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 interface NavItem {
   id: NavTab;
   label: string;
+  shortLabel?: string;
   icon: React.ComponentType<{ className?: string }>;
+  group: 'operations' | 'control';
   adminOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'billing', label: 'GST Billing', icon: ReceiptText },
-  { id: 'items', label: 'Item Master', icon: Package },
-  { id: 'parties', label: 'Party Master', icon: Users },
-  { id: 'inventory', label: 'Inventory', icon: Boxes },
-  { id: 'khata', label: 'Khata Ledger', icon: BookOpen },
-  { id: 'gst_reports', label: 'GST Reports', icon: FileSpreadsheet, adminOnly: true },
-  { id: 'staff_rbac', label: 'Staff & RBAC', icon: Shield, adminOnly: true },
-  { id: 'audit_logs', label: 'Audit Logs', icon: History, adminOnly: true },
-  { id: 'backups', label: 'Cloud Backups', icon: DatabaseBackup, adminOnly: true },
-  { id: 'settings', label: 'Settings', icon: Settings, adminOnly: true },
+  { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, group: 'operations' },
+  { id: 'billing', label: 'GST Billing', shortLabel: 'Billing', icon: ReceiptText, group: 'operations' },
+  { id: 'items', label: 'Item Master', shortLabel: 'Items', icon: Package, group: 'operations' },
+  { id: 'parties', label: 'Party Master', shortLabel: 'Parties', icon: Users, group: 'operations' },
+  { id: 'inventory', label: 'Inventory', shortLabel: 'Stock', icon: Boxes, group: 'operations' },
+  { id: 'khata', label: 'Khata Ledger', shortLabel: 'Khata', icon: BookOpen, group: 'operations' },
+  { id: 'gst_reports', label: 'GST Reports', shortLabel: 'GSTR', icon: FileSpreadsheet, group: 'control', adminOnly: true },
+  { id: 'staff_rbac', label: 'Staff & RBAC', icon: Shield, group: 'control', adminOnly: true },
+  { id: 'audit_logs', label: 'Audit Logs', icon: History, group: 'control', adminOnly: true },
+  { id: 'backups', label: 'Cloud Backups', icon: DatabaseBackup, group: 'control', adminOnly: true },
+  { id: 'settings', label: 'Settings', icon: Settings, group: 'control', adminOnly: true },
 ];
 
 function formatCountdown(totalSec: number): string {
@@ -66,7 +72,16 @@ function formatCountdown(totalSec: number): string {
 }
 
 const WorkspaceShell: React.FC = () => {
-  const { member, isAdmin, secondsRemaining, extendSession, logout } = useAuth();
+  const {
+    member,
+    isAdmin,
+    activeShopId,
+    userShops,
+    switchShop,
+    secondsRemaining,
+    extendSession,
+    logout,
+  } = useAuth();
   const { state, loadingShop, stockAlerts } = useERP();
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -78,11 +93,21 @@ const WorkspaceShell: React.FC = () => {
   const [selectedKhataPartyId, setSelectedKhataPartyId] = useState<string | undefined>(
     undefined
   );
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const [printInvoice, setPrintInvoice] = useState<Invoice | null>(null);
 
   const visibleNavItems = useMemo(
     () => NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin),
     [isAdmin]
+  );
+
+  const operationItems = useMemo(
+    () => visibleNavItems.filter((i) => i.group === 'operations'),
+    [visibleNavItems]
+  );
+  const controlItems = useMemo(
+    () => visibleNavItems.filter((i) => i.group === 'control'),
+    [visibleNavItems]
   );
 
   const resolvedTab: NavTab = useMemo(() => {
@@ -97,7 +122,16 @@ const WorkspaceShell: React.FC = () => {
   };
 
   const handleQuickNewBill = (type: InvoiceType) => {
-    setBillingInitType(type === 'PURCHASE' && !isAdmin ? 'SALE' : type);
+    setEditingInvoice(null);
+    setBillingInitType(type !== 'SALE' && !isAdmin ? 'SALE' : type);
+    setActiveTab('billing');
+    setMobileMenuOpen(false);
+  };
+
+  const handleEditInvoice = (inv: Invoice) => {
+    if (!isAdmin) return;
+    setEditingInvoice(inv);
+    setBillingInitType(inv.type);
     setActiveTab('billing');
     setMobileMenuOpen(false);
   };
@@ -118,30 +152,80 @@ const WorkspaceShell: React.FC = () => {
     visibleNavItems.find((n) => n.id === resolvedTab)?.label || 'Dashboard';
 
   const isExpiringSoon = secondsRemaining <= 60;
+  const shopLogo = state.business.logoUrl || '/icon.svg';
+
+  const mobileBottomItems: NavItem[] = [
+    NAV_ITEMS[0], // dashboard
+    NAV_ITEMS[1], // billing
+    NAV_ITEMS[2], // items
+    NAV_ITEMS[5], // khata
+  ];
+
+  const renderNavButton = (item: NavItem, collapsed: boolean, onClickOverride?: () => void) => {
+    const Icon = item.icon;
+    const isActive = resolvedTab === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={onClickOverride || (() => navigateTo(item.id))}
+        title={collapsed ? item.label : undefined}
+        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150 whitespace-nowrap ${
+          isActive
+            ? 'bg-[#1E3A8A] text-white font-semibold shadow-[0_2px_8px_-2px_rgba(30,58,138,0.4)]'
+            : 'text-slate-600 font-medium hover:text-slate-900 hover:bg-slate-100/80'
+        } ${collapsed ? 'justify-center px-2' : ''}`}
+      >
+        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-500'}`} />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+        {!collapsed && item.id === 'inventory' && stockAlerts.length > 0 && (
+          <span
+            className={`ml-auto text-[11px] font-mono tabular-nums ${
+              isActive ? 'text-blue-100' : 'text-red-600 font-semibold'
+            }`}
+          >
+            {stockAlerts.length}
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex">
+    <div className="min-h-screen bg-[#F4F6F9] text-slate-900 flex">
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden md:flex flex-col bg-white border-r border-slate-200 transition-all duration-150 shrink-0 sticky top-0 h-screen ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-[240px]'
+        className={`hidden md:flex flex-col bg-white border-r border-slate-200/85 transition-all duration-150 shrink-0 sticky top-0 h-screen no-print ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-[252px]'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div className="h-14 px-3.5 border-b border-slate-200/80 flex items-center justify-between gap-2">
           {!sidebarCollapsed && (
             <button
               type="button"
               onClick={() => navigateTo('dashboard')}
-              className="font-display font-bold text-lg tracking-tight text-[#1E3A8A] whitespace-nowrap truncate"
+              className="flex items-center gap-2.5 min-w-0 group"
             >
-              VyaparMarg
+              <img
+                src={shopLogo}
+                alt={state.business.companyName || 'Chota Vyapar'}
+                className="w-8 h-8 rounded-xl object-cover border border-slate-200 shadow-2xs shrink-0"
+              />
+              <div className="text-left min-w-0">
+                <div className="font-display font-bold text-[15px] tracking-tight text-slate-900 whitespace-nowrap truncate leading-none">
+                  Chota Vyapar
+                </div>
+                <div className="text-[10px] font-medium text-slate-400 tracking-wide uppercase mt-0.5">
+                  GST Ledger ERP
+                </div>
+              </div>
             </button>
           )}
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
-            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors mx-auto md:mx-0"
+            className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors mx-auto md:mx-0"
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -153,115 +237,157 @@ const WorkspaceShell: React.FC = () => {
           </button>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 py-3 px-2.5 space-y-1 overflow-y-auto">
-          {visibleNavItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = resolvedTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigateTo(item.id)}
-                title={sidebarCollapsed ? item.label : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#1E3A8A] text-white'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                {!sidebarCollapsed && item.id === 'inventory' && stockAlerts.length > 0 && (
-                  <span
-                    className={`ml-auto text-[11px] font-mono tabular-nums ${
-                      isActive ? 'text-white/80' : 'text-red-600 font-semibold'
-                    }`}
-                  >
-                    {stockAlerts.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        {/* Grouped Navigation Links */}
+        <nav className="flex-1 py-4 px-3 space-y-5 overflow-y-auto">
+          <div>
+            {!sidebarCollapsed && (
+              <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Operations
+              </div>
+            )}
+            <div className="space-y-1">
+              {operationItems.map((item) => renderNavButton(item, sidebarCollapsed))}
+            </div>
+          </div>
+
+          {controlItems.length > 0 && (
+            <div className={sidebarCollapsed ? 'pt-3 border-t border-slate-100' : ''}>
+              {!sidebarCollapsed && (
+                <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Compliance &amp; Admin
+                </div>
+              )}
+              <div className="space-y-1">
+                {controlItems.map((item) => renderNavButton(item, sidebarCollapsed))}
+              </div>
+            </div>
+          )}
         </nav>
 
-        {/* Bottom Firm & Staff Summary */}
+        {/* Bottom Shop Identity Card + Switcher */}
         {!sidebarCollapsed && (
-          <div className="p-3.5 border-t border-slate-200 text-xs space-y-1.5">
-            <div>
-              <div className="font-semibold text-slate-800 truncate">
+          <div className="p-3 border-t border-slate-200/80 space-y-2.5">
+            {userShops.length > 1 && (
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 px-0.5">
+                  Active Branch
+                </label>
+                <div className="relative">
+                  <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    value={activeShopId || ''}
+                    onChange={(e) => void switchShop(e.target.value)}
+                    className="w-full pl-8 pr-2.5 py-2 text-xs erp-input font-medium"
+                  >
+                    {userShops.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.companyName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl bg-slate-50/90 border border-slate-200/75 p-3 text-xs space-y-1">
+              <div className="font-semibold text-slate-900 truncate">
                 {state.business.companyName || 'Loading shop...'}
               </div>
               <div className="text-[11px] text-slate-500 truncate">
                 {state.business.shopCategory || 'General'}
                 {state.business.gstin ? ` · ${state.business.gstin}` : ' · Unregistered'}
               </div>
-            </div>
-            <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
-              <span className="truncate">
-                {member?.displayName} ·{' '}
-                <strong className={isAdmin ? 'text-[#1E3A8A]' : 'text-slate-700'}>
+              <div className="pt-1.5 mt-1.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-600">
+                <span className="truncate">{member?.displayName}</span>
+                <span className={`font-semibold ${isAdmin ? 'text-[#1E3A8A]' : 'text-slate-700'}`}>
                   {isAdmin ? 'Admin' : 'Cashier'}
-                </strong>
-              </span>
+                </span>
+              </div>
             </div>
+
+            <PWAInstallButton />
           </div>
         )}
       </aside>
 
       {/* Mobile Drawer Sidebar */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 z-50 md:hidden flex no-print">
           <div
-            className="fixed inset-0 bg-slate-900/50"
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative w-64 max-w-[80vw] bg-white h-full border-r border-slate-200 flex flex-col z-10">
-            <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="font-display font-bold text-lg text-[#1E3A8A]">
-                VyaparMarg
-              </span>
+          <aside className="relative w-76 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col z-10 shadow-2xl">
+            <div className="h-14 px-4 border-b border-slate-200/80 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={shopLogo}
+                  alt={state.business.companyName || 'Chota Vyapar'}
+                  className="w-8 h-8 rounded-xl object-cover border border-slate-200 shrink-0"
+                />
+                <span className="font-display font-bold text-base text-slate-900 truncate">
+                  Chota Vyapar
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-xl"
+                aria-label="Close menu"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 py-3 px-3 space-y-1 overflow-y-auto">
-              {visibleNavItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = resolvedTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigateTo(item.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-[#1E3A8A] text-white'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            <nav className="flex-1 py-4 px-3 space-y-5 overflow-y-auto">
+              <div>
+                <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Operations
+                </div>
+                <div className="space-y-1">
+                  {operationItems.map((item) => renderNavButton(item, false))}
+                </div>
+              </div>
+              {controlItems.length > 0 && (
+                <div>
+                  <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Compliance &amp; Admin
+                  </div>
+                  <div className="space-y-1">
+                    {controlItems.map((item) => renderNavButton(item, false))}
+                  </div>
+                </div>
+              )}
             </nav>
-            <div className="p-3.5 border-t border-slate-200 text-xs space-y-2">
-              <div className="font-semibold text-slate-800 truncate">
-                {state.business.companyName}
+            <div className="p-3.5 border-t border-slate-200 text-xs space-y-2.5 bg-slate-50/70">
+              {userShops.length > 1 && (
+                <select
+                  value={activeShopId || ''}
+                  onChange={(e) => {
+                    void switchShop(e.target.value);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 text-xs erp-input font-medium"
+                >
+                  {userShops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.companyName}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div>
+                <div className="font-semibold text-slate-900 truncate">
+                  {state.business.companyName}
+                </div>
+                <div className="text-slate-500 truncate">
+                  {member?.displayName} · {isAdmin ? 'Admin' : 'Cashier'}
+                </div>
               </div>
-              <div className="text-slate-500 truncate">
-                {member?.displayName} · {isAdmin ? 'Admin' : 'Cashier'}
-              </div>
+              <PWAInstallButton />
               <button
                 type="button"
                 onClick={() => logout(false)}
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 rounded-lg"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 rounded-xl transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
@@ -274,32 +400,45 @@ const WorkspaceShell: React.FC = () => {
       {/* Main Content Viewport */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-14 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20 no-print">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg"
+              className="md:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-xl"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
+            <img
+              src={shopLogo}
+              alt={state.business.companyName || 'Shop'}
+              className="w-7 h-7 rounded-lg object-cover border border-slate-200 md:hidden shrink-0"
+            />
             <div className="flex items-center gap-2 text-sm truncate">
-              <span className="text-slate-400 hidden sm:inline">VyaparMarg</span>
+              <span className="text-slate-400 hidden sm:inline truncate max-w-[200px]">
+                {state.business.companyName || 'Chota Vyapar'}
+              </span>
               <span className="text-slate-300 hidden sm:inline">/</span>
-              <span className="font-semibold text-slate-800 truncate">{activeNavLabel}</span>
+              <span className="font-display font-semibold text-slate-900 truncate">
+                {activeNavLabel}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="hidden lg:block">
+              <PWAInstallButton compact />
+            </div>
+
             <button
               type="button"
               onClick={extendSession}
               title="Auto-logout after 5 minutes of inactivity. Click to reset timer."
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-xs font-mono tabular-nums rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
                 isExpiringSoon
                   ? 'border-amber-300 bg-amber-50 text-amber-800 font-semibold'
-                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900'
+                  : 'border-slate-200 bg-slate-50/80 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
@@ -310,10 +449,11 @@ const WorkspaceShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleQuickNewBill('SALE')}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-xs erp-btn-primary whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
-                New Bill
+                <span className="hidden xs:inline">New Bill</span>
+                <span className="xs:hidden">Bill</span>
               </button>
             )}
 
@@ -321,7 +461,7 @@ const WorkspaceShell: React.FC = () => {
               type="button"
               onClick={() => logout(false)}
               title="Sign Out"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs erp-btn-secondary hover:text-red-700 hover:border-red-200 hover:bg-red-50/60 whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Logout</span>
@@ -331,7 +471,7 @@ const WorkspaceShell: React.FC = () => {
 
         {/* 5-Minute Session Inactivity Warning Banner */}
         {isExpiringSoon && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 no-print">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
               <span>
@@ -343,7 +483,7 @@ const WorkspaceShell: React.FC = () => {
             <button
               type="button"
               onClick={extendSession}
-              className="px-3 py-1 font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-md whitespace-nowrap"
+              className="px-3 py-1 text-xs erp-btn-primary whitespace-nowrap"
             >
               Stay Signed In
             </button>
@@ -351,10 +491,16 @@ const WorkspaceShell: React.FC = () => {
         )}
 
         {/* Active Module Content */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-7 pb-22 md:pb-8 max-w-[1440px] w-full mx-auto">
           {loadingShop && !state.business.id ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
-              Loading shop workspace...
+            <div className="space-y-5 animate-pulse">
+              <div className="h-8 w-56 bg-slate-200/80 rounded-xl" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n} className="h-28 erp-card bg-white/80" />
+                ))}
+              </div>
+              <div className="h-72 erp-card bg-white/80" />
             </div>
           ) : (
             <>
@@ -363,12 +509,15 @@ const WorkspaceShell: React.FC = () => {
                   onNavigate={navigateTo}
                   onQuickNewBill={handleQuickNewBill}
                   onQuickAddItem={handleQuickAddItem}
+                  onEditInvoice={handleEditInvoice}
                   onPrintInvoice={setPrintInvoice}
                 />
               )}
               {resolvedTab === 'billing' && (
                 <BillingView
                   initialType={billingInitType}
+                  editingInvoice={editingInvoice}
+                  onClearEditingInvoice={() => setEditingInvoice(null)}
                   onPrintInvoice={setPrintInvoice}
                 />
               )}
@@ -377,7 +526,10 @@ const WorkspaceShell: React.FC = () => {
               {resolvedTab === 'inventory' && <InventoryView />}
               {resolvedTab === 'khata' && <KhataView initialPartyId={selectedKhataPartyId} />}
               {resolvedTab === 'gst_reports' && isAdmin && (
-                <GSTReportsView onPrintInvoice={setPrintInvoice} />
+                <GSTReportsView
+                  onEditInvoice={handleEditInvoice}
+                  onPrintInvoice={setPrintInvoice}
+                />
               )}
               {resolvedTab === 'staff_rbac' && isAdmin && <StaffRBACView />}
               {resolvedTab === 'audit_logs' && isAdmin && <AuditLogsView />}
@@ -387,6 +539,49 @@ const WorkspaceShell: React.FC = () => {
           )}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 backdrop-blur-md border-t border-slate-200/90 grid grid-cols-5 no-print"
+      >
+        {mobileBottomItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = resolvedTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => navigateTo(item.id)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[10px] font-semibold transition-colors ${
+                isActive ? 'text-[#1E3A8A]' : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {isActive && (
+                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#1E3A8A]" />
+              )}
+              <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.25]' : ''}`} />
+              <span>{item.shortLabel || item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[10px] font-semibold relative transition-colors ${
+            mobileMenuOpen ? 'text-[#1E3A8A]' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <MoreHorizontal className="w-5 h-5" />
+          <span>More</span>
+          {stockAlerts.length > 0 && (
+            <span className="absolute top-2.5 right-4 w-2 h-2 rounded-full bg-red-600" />
+          )}
+        </button>
+      </nav>
+
+      {/* Offline Status Banner */}
+      <OfflineIndicator />
 
       {/* Print Preview Modal */}
       {printInvoice && (
@@ -405,9 +600,10 @@ const RootRouter: React.FC = () => {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
-        <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 text-sm text-slate-600">
-          Initializing secure shop session...
+      <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center p-6">
+        <div className="erp-card px-6 py-5 flex items-center gap-3 text-sm text-slate-600">
+          <div className="w-4 h-4 rounded-full border-2 border-[#1E3A8A] border-t-transparent animate-spin" />
+          <span>Initializing secure shop session...</span>
         </div>
       </div>
     );

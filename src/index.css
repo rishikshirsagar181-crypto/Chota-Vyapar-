@@ -11,8 +11,10 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
+    background-color: #f4f6f9;
     color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, .font-display {
@@ -21,6 +23,186 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .erp-card {
+    background-color: #ffffff;
+    border: 1px solid rgba(203, 213, 225, 0.8);
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.03);
+  }
+
+  .erp-card-interactive {
+    background-color: #ffffff;
+    border: 1px solid rgba(203, 213, 225, 0.8);
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  }
+
+  .erp-card-interactive:hover {
+    border-color: rgba(148, 163, 184, 0.9);
+    box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.1);
+    transform: translateY(-1px);
+  }
+
+  .erp-input {
+    display: block;
+    width: 100%;
+    padding: 0.5625rem 0.875rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.625rem;
+    color: #0f172a;
+    box-shadow: 0 1px 1px rgba(15, 23, 42, 0.02);
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  .erp-input:hover:not(:disabled) {
+    border-color: #94a3b8;
+  }
+
+  .erp-input:focus {
+    outline: none;
+    border-color: #1e3a8a;
+    box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12);
+  }
+
+  .erp-input:disabled {
+    background-color: #f1f5f9;
+    color: #64748b;
+    cursor: not-allowed;
+  }
+
+  .erp-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5625rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    background-color: #1e3a8a;
+    color: #ffffff;
+    font-weight: 600;
+    border-radius: 0.625rem;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(30, 58, 138, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    transition: background-color 150ms ease, box-shadow 150ms ease, transform 120ms ease, opacity 150ms ease;
+  }
+
+  .erp-btn-primary:hover:not(:disabled) {
+    background-color: #172554;
+    box-shadow: 0 4px 10px -2px rgba(30, 58, 138, 0.35);
+  }
+
+  .erp-btn-primary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .erp-btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .erp-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5625rem 0.95rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    background-color: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    font-weight: 500;
+    border-radius: 0.625rem;
+    cursor: pointer;
+    box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+  }
+
+  .erp-btn-secondary:hover:not(:disabled) {
+    background-color: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+  }
+
+  .erp-btn-secondary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .erp-btn-secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .erp-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5625rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    background-color: #dc2626;
+    color: #ffffff;
+    font-weight: 600;
+    border-radius: 0.625rem;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(220, 38, 38, 0.25);
+    transition: background-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+  }
+
+  .erp-btn-danger:hover:not(:disabled) {
+    background-color: #b91c1c;
+  }
+
+  .erp-btn-danger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .erp-segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    background-color: #eef2f6;
+    border: 1px solid rgba(203, 213, 225, 0.7);
+    padding: 0.25rem;
+    border-radius: 0.75rem;
+  }
+
+  .erp-table-th {
+    padding: 0.75rem 1rem;
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+    background-color: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+  }
+
+  .erp-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 0.5rem;
+    transition: background-color 140ms ease, color 140ms ease;
+    white-space: nowrap;
+    cursor: pointer;
   }
 }
 
@@ -42,8 +224,33 @@
 
 /* Print layout rules for A4 Tax Invoice and 80mm Thermal Receipt */
 @media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
   body * {
     visibility: hidden;
+  }
+
+  .print-modal-root,
+  .print-modal-card,
+  .print-scroll-body {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
   }
 
   #print-invoice-area,
@@ -52,10 +259,9 @@
   }
 
   #print-invoice-area {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
     background: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;

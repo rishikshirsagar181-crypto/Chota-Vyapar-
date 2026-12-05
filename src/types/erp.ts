@@ -23,7 +23,7 @@ export type BalanceType = 'Dr' | 'Cr';
 
 export type PaymentMode = 'Cash' | 'UPI' | 'Credit' | 'Bank';
 
-export type InvoiceType = 'SALE' | 'PURCHASE';
+export type InvoiceType = 'SALE' | 'PURCHASE' | 'RETURN';
 
 export type ShopCategory =
   | 'Kirana & Grocery'
@@ -39,6 +39,7 @@ export interface BusinessProfile {
   companyName: string;
   shopCategory: ShopCategory | string;
   tagline: string;
+  logoUrl?: string;
   gstin: string;
   stateCode: string;
   stateName: string;
@@ -99,6 +100,7 @@ export interface Item {
   gstRate: GSTRate;
   minStock: number;
   defaultScheme?: string;
+  imageUrl?: string;
   batches: ItemBatch[];
   updatedAt: string;
 }
@@ -154,6 +156,8 @@ export interface Invoice {
   partyStateCode: string;
   partyStateName: string;
   taxMode: TaxMode;
+  isTaxInclusive?: boolean;
+  refInvoiceNo?: string;
   items: InvoiceLineItem[];
   subtotal: number;
   totalDiscount: number;
@@ -186,6 +190,8 @@ export interface LedgerPayment {
   createdByUid: string;
 }
 
+export type StockMovementType = 'OPENING' | 'SALE' | 'PURCHASE' | 'ADJUSTMENT' | 'RETURN';
+
 export interface StockMovement {
   id: string;
   shopId: string;
@@ -194,7 +200,7 @@ export interface StockMovement {
   itemName: string;
   batchId: string;
   batchNo: string;
-  type: 'OPENING' | 'SALE' | 'PURCHASE' | 'ADJUSTMENT';
+  type: StockMovementType;
   qtyDelta: number;
   refNo: string;
   notes?: string;
@@ -210,6 +216,7 @@ export interface ParkedBill {
   paymentMode: PaymentMode;
   paidAmountInput: string;
   paidManuallyEdited: boolean;
+  isTaxInclusive?: boolean;
   notes: string;
   items: InvoiceLineItem[];
   updatedByUid: string;

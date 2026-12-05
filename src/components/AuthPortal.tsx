@@ -2,16 +2,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Store,
   LogIn,
-  ShieldCheck,
   Clock,
   CheckCircle2,
   AlertCircle,
   LogOut,
+  ArrowRight,
+  ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ShopCategory } from '../types/erp';
 import { extractStateFromGSTIN, INDIAN_STATES, validateGSTIN } from '../utils/gst';
 import { focusNextOnEnter } from '../utils/keyboard';
+import { PWAInstallButton } from './PWAInstallButton';
+import heroLedgerImg from '../assets/images/vyapar_ledger_visual_1796492687550.jpg';
 
 const SHOP_CATEGORIES: ShopCategory[] = [
   'Kirana & Grocery',
@@ -22,31 +25,36 @@ const SHOP_CATEGORIES: ShopCategory[] = [
   'General Wholesale & Retail',
 ];
 
+type PortalScreen = 'welcome' | 'register' | 'login';
+
 export const AuthPortal: React.FC = () => {
   const {
     user,
     needsRegistration,
+    existingShopCount,
     sessionTimedOut,
     authBusy,
     authError,
     clearAuthError,
     loginWithGoogle,
     registerShop,
+    openExistingShop,
     logout,
   } = useAuth();
 
-  // Registration system comes FIRST by default; switches to Login on timeout
-  const [mode, setMode] = useState<'register' | 'login'>(
-    sessionTimedOut ? 'login' : 'register'
-  );
+  const [screen, setScreen] = useState<PortalScreen>(() => {
+    if (sessionTimedOut) return 'login';
+    if (needsRegistration && user) return 'register';
+    return 'welcome';
+  });
 
   useEffect(() => {
     if (sessionTimedOut) {
-      setMode('login');
-    } else if (needsRegistration && user) {
-      setMode('register');
+      setScreen('login');
+    } else if (needsRegistration && user && existingShopCount === 0) {
+      setScreen('register');
     }
-  }, [sessionTimedOut, needsRegistration, user]);
+  }, [sessionTimedOut, needsRegistration, user, existingShopCount]);
 
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -58,6 +66,7 @@ export const AuthPortal: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [upiId, setUpiId] = useState('');
+  const [confirmAdditionalShop, setConfirmAdditionalShop] = useState(false);
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -65,6 +74,13 @@ export const AuthPortal: React.FC = () => {
       setOwnerName(user.displayName);
     }
   }, [user, ownerName]);
+
+  const goToScreen = (next: PortalScreen) => {
+    clearAuthError();
+    setFormError('');
+    setScreen(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleGstinChange = (val: string) => {
     const upper = val.toUpperCase();
@@ -79,6 +95,13 @@ export const AuthPortal: React.FC = () => {
     e.preventDefault();
     setFormError('');
     clearAuthError();
+
+    if (user && existingShopCount > 0 && !confirmAdditionalShop) {
+      setFormError(
+        'Your Google account already has a registered shop. Tick "Create an additional shop branch" below or open your existing shop.'
+      );
+      return;
+    }
 
     if (!companyName.trim()) {
       setFormError('Please enter your Shop / Business Name.');
@@ -97,119 +120,273 @@ export const AuthPortal: React.FC = () => {
       return;
     }
 
-    await registerShop({
-      companyName,
-      shopCategory,
-      ownerName,
-      gstin,
-      stateCode,
-      phone,
-      address,
-      upiId,
-    });
+    await registerShop(
+      {
+        companyName,
+        shopCategory,
+        ownerName,
+        gstin,
+        stateCode,
+        phone,
+        address,
+        upiId,
+      },
+      confirmAdditionalShop
+    );
   };
 
+  /* ------------------------------------------------------------------ */
+  /* 1. WELCOME PAGE (Shown First)                                      */
+  /* ------------------------------------------------------------------ */
+  if (screen === 'welcome') {
+    return (
+      <div className="min-h-screen bg-[#F4F6F9] flex flex-col">
+        {/* Clean 3-Zone Top Header */}
+        <header className="w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-20">
+          <div className="max-w-6xl mx-auto h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src="/icon.svg"
+                alt="Chota Vyapar"
+                className="w-8 h-8 rounded-xl object-cover border border-slate-200 shrink-0"
+              />
+              <span className="font-display font-bold text-lg tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+                Chota Vyapar
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="hidden sm:block">
+                <PWAInstallButton compact />
+              </div>
+              <button
+                type="button"
+                onClick={() => goToScreen('login')}
+                className="min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:text-[#1E3A8A] rounded-xl hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => goToScreen('register')}
+                className="min-h-[40px] px-4 py-2 text-xs sm:text-sm erp-btn-primary whitespace-nowrap shrink-0"
+              >
+                Register Shop
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Welcome Hero */}
+        <main className="flex-1 flex flex-col justify-center max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
+          {user && existingShopCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-emerald-950 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span className="truncate">
+                  Welcome back, <span className="font-semibold">{user.email || user.displayName}</span> — linked to {existingShopCount}{' '}
+                  {existingShopCount === 1 ? 'shop' : 'shops'}.
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void openExistingShop()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 text-white text-xs font-semibold rounded-xl hover:bg-emerald-800 transition-colors shrink-0"
+              >
+                Open My Shop
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Hero Copy & Primary Actions */}
+            <div className="lg:col-span-7 space-y-6">
+              <div className="text-xs font-semibold text-[#1E3A8A] tracking-wide">
+                Chota Vyapar ERP · GST Billing · Inventory · Khata
+              </div>
+
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight leading-[1.12] text-slate-900 text-balance">
+                Simple GST billing &amp; khata for Indian shops.
+              </h1>
+
+              <p className="text-slate-600 text-sm sm:text-base leading-relaxed max-w-xl">
+                Create A4 tax invoices and 80mm thermal receipts, track batch expiry stock,
+                collect payments via UPI QR, and prepare GSTR-1 / 3B returns in minutes.
+              </p>
+
+              {/* Primary Choice Buttons */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => goToScreen('register')}
+                  className="min-h-[48px] px-6 py-3 text-sm erp-btn-primary justify-center whitespace-nowrap"
+                >
+                  <Store className="w-4 h-4" />
+                  Register New Shop
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToScreen('login')}
+                  className="min-h-[48px] px-6 py-3 text-sm erp-btn-secondary justify-center whitespace-nowrap"
+                >
+                  <LogIn className="w-4 h-4 text-[#1E3A8A]" />
+                  Login to Existing Shop
+                </button>
+              </div>
+
+              <div className="sm:hidden pt-1">
+                <PWAInstallButton />
+              </div>
+            </div>
+
+            {/* Clean Visual Frame */}
+            <div className="lg:col-span-5">
+              <div className="relative rounded-3xl overflow-hidden bg-[#0B1536] border border-slate-200/80 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.16)] aspect-[16/10] lg:aspect-[4/3]">
+                <img
+                  src={heroLedgerImg}
+                  alt="Chota Vyapar ERP GST billing and ledger workspace illustration"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#09102A]/90 via-[#09102A]/50 to-transparent p-5">
+                  <div className="text-xs font-medium text-blue-100/90">
+                    Kirana · Medical · Electronics · Hardware · Garments · Wholesale
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Minimal 3-Column Editorial Capability Strip */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-8 border-t border-slate-200/90">
+            <div>
+              <div className="font-display font-bold text-sm text-slate-900">
+                01. Fast Counter POS &amp; Hold Bills
+              </div>
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Park multiple customer carts at once and print A4 GST invoices or 80mm thermal bills with UPI QR.
+              </p>
+            </div>
+            <div>
+              <div className="font-display font-bold text-sm text-slate-900">
+                02. Batch, Expiry &amp; Low-Stock Control
+              </div>
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Import products via CSV, scan barcodes, monitor batch expiry dates, and track stock valuations.
+              </p>
+            </div>
+            <div>
+              <div className="font-display font-bold text-sm text-slate-900">
+                03. Party Khata &amp; GSTR-1 / 3B Ready
+              </div>
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Record customer udhaar and supplier payments with instant GST summary and staff role security.
+              </p>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 2. REGISTRATION & LOGIN WORKFLOW (After Welcome Screen)            */
+  /* ------------------------------------------------------------------ */
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center items-center p-4 sm:p-6">
-      <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        {/* Left Brand & Security Overview */}
-        <div className="lg:col-span-5 bg-[#1E3A8A] text-white p-7 flex flex-col justify-between gap-6">
-          <div>
-            <div className="font-display font-bold text-2xl tracking-tight">
-              VyaparMarg ERP
-            </div>
-            <p className="text-blue-100 text-sm mt-2 leading-relaxed">
-              Universal GST Billing, Multi-Counter Hold/Park POS, Inventory &amp; Khata
-              platform built for every Indian retail &amp; wholesale shop.
-            </p>
-          </div>
+    <div className="min-h-screen bg-[#F4F6F9] flex flex-col">
+      {/* Focused Header with Back to Welcome */}
+      <header className="w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-20">
+        <div className="max-w-4xl mx-auto h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => goToScreen('welcome')}
+            className="min-h-[44px] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Welcome
+          </button>
 
-          <div className="space-y-4 text-sm text-blue-50">
-            <div className="flex items-start gap-3">
-              <Store className="w-4 h-4 text-blue-200 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-white">Clean Start for Every Shop</div>
-                <div className="text-xs text-blue-200 mt-0.5">
-                  Zero sample clutter. Register your own shop catalog, parties &amp; GSTIN.
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="w-4 h-4 text-blue-200 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-white">Admin &amp; Cashier RBAC</div>
-                <div className="text-xs text-blue-200 mt-0.5">
-                  Strict role permissions, immutable audit trail &amp; automated cloud backups.
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Clock className="w-4 h-4 text-blue-200 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-white">5-Minute Auto Session Lock</div>
-                <div className="text-xs text-blue-200 mt-0.5">
-                  Automatic inactivity sign-out protects counter billing &amp; accounts.
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-blue-800 text-xs text-blue-200">
-            Kirana · Pharmacy · Electronics · Hardware · Garments · Wholesale
+          <div className="flex items-center gap-2 min-w-0">
+            <img
+              src="/icon.svg"
+              alt="Chota Vyapar"
+              className="w-7 h-7 rounded-lg object-cover border border-slate-200 shrink-0"
+            />
+            <span className="font-display font-bold text-sm sm:text-base text-slate-900 whitespace-nowrap truncate">
+              Chota Vyapar
+            </span>
           </div>
         </div>
+      </header>
 
-        {/* Right Registration & Login Tabs */}
-        <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between">
-          <div>
-            {/* Mode Switcher: 1. Registration first, 2. Login second */}
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg mb-5">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  clearAuthError();
-                  setFormError('');
-                }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                  mode === 'register'
-                    ? 'bg-white text-[#1E3A8A] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Store className="w-3.5 h-3.5" />
-                1. Register New Shop
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  clearAuthError();
-                  setFormError('');
-                }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                  mode === 'login'
-                    ? 'bg-white text-[#1E3A8A] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                2. Login to Shop
-              </button>
-            </div>
+      <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-10">
+        <div className={`w-full ${screen === 'register' ? 'max-w-2xl' : 'max-w-md'} space-y-5`}>
+          {/* Mode Switcher: Registration & Login */}
+          <div className="erp-segmented grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => goToScreen('register')}
+              className={`min-h-[42px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${
+                screen === 'register'
+                  ? 'bg-white text-[#1E3A8A] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5" />
+              Register New Shop
+            </button>
+            <button
+              type="button"
+              onClick={() => goToScreen('login')}
+              className={`min-h-[42px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${
+                screen === 'login'
+                  ? 'bg-white text-[#1E3A8A] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              Login to Shop
+            </button>
+          </div>
 
+          <div className="erp-card p-6 sm:p-8 space-y-5">
             {sessionTimedOut && (
-              <div className="mb-4 flex items-start gap-2.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              <div className="flex items-start gap-2.5 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3.5">
                 <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
                 <div>
                   <span className="font-semibold">Session Timed Out (5 Min Inactivity):</span>{' '}
-                  Please log in again to resume billing.
+                  Please sign in again to resume counter operations.
                 </div>
               </div>
             )}
 
-            {user && needsRegistration && (
-              <div className="mb-4 flex items-center justify-between gap-2 text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2.5">
+            {user && existingShopCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-950 bg-emerald-50/80 border border-emerald-200 rounded-xl px-4 py-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="truncate">
+                    Signed in as{' '}
+                    <span className="font-semibold">{user.email || user.displayName}</span> —
+                    linked to {existingShopCount} {existingShopCount === 1 ? 'shop' : 'shops'}.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void openExistingShop()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 text-white font-semibold rounded-lg hover:bg-emerald-800 transition-colors shrink-0"
+                >
+                  Open Existing Shop
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {user && needsRegistration && existingShopCount === 0 && (
+              <div className="flex items-center justify-between gap-2 text-xs text-blue-950 bg-blue-50/80 border border-blue-200 rounded-xl px-4 py-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <CheckCircle2 className="w-4 h-4 text-[#1E3A8A] shrink-0" />
                   <span className="truncate">
@@ -217,7 +394,7 @@ export const AuthPortal: React.FC = () => {
                     <span className="font-semibold">
                       {user.email || user.displayName || 'Google Account'}
                     </span>{' '}
-                    — complete shop registration below.
+                    — finish shop setup below.
                   </span>
                 </div>
                 <button
@@ -232,52 +409,53 @@ export const AuthPortal: React.FC = () => {
             )}
 
             {(authError || formError) && (
-              <div className="mb-4 flex items-start gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded-xl p-3.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
                 <span>{formError || authError}</span>
               </div>
             )}
 
-            {mode === 'register' ? (
+            {screen === 'register' ? (
               <form
                 ref={formRef}
                 onSubmit={handleRegisterSubmit}
                 onKeyDown={(e) => focusNextOnEnter(e, formRef.current)}
-                className="space-y-3.5"
+                className="space-y-4"
               >
-                <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900">
-                    Shop Registration
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Step 1: Enter your business details to create an empty, secure shop workspace
+                <div className="pb-1">
+                  <h1 className="font-display text-xl font-bold text-slate-900 tracking-tight">
+                    Create Your Shop Workspace
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Enter your business profile once — GST invoices and UPI QR codes auto-configure.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Shop / Business Name *
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Shop / Business Legal Name *
                     </label>
                     <input
                       type="text"
                       required
                       autoFocus
+                      maxLength={160}
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       placeholder="e.g. Shree Ganesh Kirana & General"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       Shop Category *
                     </label>
                     <select
                       value={shopCategory}
                       onChange={(e) => setShopCategory(e.target.value as ShopCategory)}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input bg-white"
                     >
                       {SHOP_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -288,36 +466,38 @@ export const AuthPortal: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       Owner Full Name *
                     </label>
                     <input
                       type="text"
                       required
+                      maxLength={120}
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
                       placeholder="Full Name (Admin)"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       Mobile Number *
                     </label>
                     <input
                       type="tel"
                       required
+                      maxLength={30}
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="9820012345"
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input font-mono"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      GSTIN (Optional for Unregistered)
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      GSTIN <span className="text-slate-400 font-normal">(Optional)</span>
                     </label>
                     <input
                       type="text"
@@ -325,18 +505,18 @@ export const AuthPortal: React.FC = () => {
                       value={gstin}
                       onChange={(e) => handleGstinChange(e.target.value)}
                       placeholder="27AABCS1429B1Z5"
-                      className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input font-mono uppercase"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      State *
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Home State *
                     </label>
                     <select
                       value={stateCode}
                       onChange={(e) => setStateCode(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input bg-white"
                     >
                       {Object.entries(INDIAN_STATES).map(([code, name]) => (
                         <option key={code} value={code}>
@@ -347,86 +527,104 @@ export const AuthPortal: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      UPI ID (For Bill QR)
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      UPI ID <span className="text-slate-400 font-normal">(For Bill QR)</span>
                     </label>
                     <input
                       type="text"
+                      maxLength={120}
                       value={upiId}
                       onChange={(e) => setUpiId(e.target.value)}
                       placeholder="shopname@okicici"
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input font-mono"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       Shop Address
                     </label>
                     <input
                       type="text"
+                      maxLength={300}
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="Shop No, Market / Road, City, PIN"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="erp-input"
                     />
                   </div>
                 </div>
 
+                {user && existingShopCount > 0 && (
+                  <label className="flex items-center gap-2.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={confirmAdditionalShop}
+                      onChange={(e) => setConfirmAdditionalShop(e.target.checked)}
+                      className="rounded border-slate-300 text-[#1E3A8A]"
+                    />
+                    <span>Create an additional shop branch under this Google account</span>
+                  </label>
+                )}
+
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-lg transition-colors"
+                  className="w-full min-h-[46px] py-3 px-4 text-sm erp-btn-primary justify-center"
                 >
                   {authBusy
                     ? 'Creating Shop Workspace...'
                     : user
-                    ? 'Complete Shop Registration'
-                    : 'Register Shop & Verify with Google'}
+                      ? 'Complete Shop Registration'
+                      : 'Register Shop & Verify with Google'}
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
             ) : (
-              <div className="space-y-5 py-4">
+              <div className="space-y-6">
                 <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900">
-                    Shop Login (Admin &amp; Cashier)
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Sign in with your registered Shop Owner or invited Cashier Google account.
-                    Sessions automatically lock after 5 minutes of inactivity.
+                  <h1 className="font-display text-xl font-bold text-slate-900 tracking-tight">
+                    Sign In to Existing Shop
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                    Use your Shop Owner or invited Cashier Google account to open your counter.
+                    Inactive sessions lock automatically after 5 minutes.
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={loginWithGoogle}
-                  className="w-full flex items-center justify-center gap-3 py-3 px-4 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-lg transition-colors"
-                >
-                  <LogIn className="w-4 h-4" />
-                  {authBusy ? 'Signing In...' : 'Sign In with Google'}
-                </button>
+                <div className="p-5 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-4">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={loginWithGoogle}
+                    className="w-full min-h-[48px] flex items-center justify-center gap-3 py-3.5 px-4 text-sm erp-btn-primary"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    {authBusy ? 'Signing In...' : 'Continue with Google Account'}
+                  </button>
 
-                <div className="border-t border-slate-200 pt-4 text-xs text-slate-500 space-y-1.5">
-                  <div className="font-semibold text-slate-700">New Shop Owner?</div>
-                  <div>
-                    Switch to{' '}
-                    <button
-                      type="button"
-                      onClick={() => setMode('register')}
-                      className="text-[#1E3A8A] font-semibold hover:underline"
-                    >
-                      1. Register New Shop
-                    </button>{' '}
-                    to set up your business profile first. Cashiers invited by an Admin can
-                    sign in directly here.
+                  <div className="text-xs text-slate-500 flex items-center justify-between pt-1">
+                    <span>Protected via Shop RBAC &amp; Audit Trail</span>
+                    <span className="font-mono text-slate-400">Admin / Cashier</span>
                   </div>
+                </div>
+
+                <div className="border-t border-slate-200 pt-4 text-xs text-slate-600">
+                  <span className="font-semibold text-slate-800">New business? </span>
+                  <button
+                    type="button"
+                    onClick={() => goToScreen('register')}
+                    className="text-[#1E3A8A] font-semibold hover:underline"
+                  >
+                    Register a new shop
+                  </button>{' '}
+                  to configure your GST &amp; billing profile first.
                 </div>
               </div>
             )}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

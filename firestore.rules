@@ -29,11 +29,44 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function hasTokenEmail() {
+    function hasDirectTokenEmail() {
       return isSignedIn()
         && 'email' in request.auth.token
         && request.auth.token.email is string
         && request.auth.token.email.size() > 0;
+    }
+
+    function hasIdentityEmail() {
+      return isSignedIn()
+        && 'firebase' in request.auth.token
+        && 'identities' in request.auth.token.firebase
+        && 'email' in request.auth.token.firebase.identities
+        && request.auth.token.firebase.identities.email is list
+        && request.auth.token.firebase.identities.email.size() > 0
+        && request.auth.token.firebase.identities.email[0] is string
+        && request.auth.token.firebase.identities.email[0].size() > 0;
+    }
+
+    function matchesAuthEmail(targetEmail) {
+      return (
+        hasDirectTokenEmail()
+        && targetEmail.lower() == request.auth.token.email.lower()
+      ) || (
+        hasIdentityEmail()
+        && targetEmail.lower() == request.auth.token.firebase.identities.email[0].lower()
+      );
+    }
+
+    function hasMatchingInvite(shopId, role) {
+      return (
+        hasDirectTokenEmail()
+        && exists(/databases/$(database)/documents/shopInvites/$(shopId + '_' + request.auth.token.email.lower().replace('[^a-z0-9]', '_')))
+        && role == get(/databases/$(database)/documents/shopInvites/$(shopId + '_' + request.auth.token.email.lower().replace('[^a-z0-9]', '_'))).data.role
+      ) || (
+        hasIdentityEmail()
+        && exists(/databases/$(database)/documents/shopInvites/$(shopId + '_' + request.auth.token.firebase.identities.email[0].lower().replace('[^a-z0-9]', '_')))
+        && role == get(/databases/$(database)/documents/shopInvites/$(shopId + '_' + request.auth.token.firebase.identities.email[0].lower().replace('[^a-z0-9]', '_'))).data.role
+      );
     }
 
     function isShopOwner(shopId) {
@@ -71,12 +104,13 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidUserProfile(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'activeShopId', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeShopId', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeShopId', 'shopIds', 'updatedAt'])
         && data.uid == uid
         && data.uid == request.auth.uid
         && data.email is string && data.email.size() <= 200
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.activeShopId is string && data.activeShopId.size() <= 128
+        && (!('shopIds' in data) || (data.shopIds is list && data.shopIds.size() <= 20))
         && data.updatedAt == request.time;
     }
 
@@ -86,7 +120,7 @@ service cloud.firestore {
           'nextSaleSeq', 'nextPurchaseSeq', 'nextVoucherSeq', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'ownerUid', 'companyName', 'shopCategory', 'tagline', 'gstin',
+          'id', 'ownerUid', 'companyName', 'shopCategory', 'tagline', 'logoUrl', 'gstin',
           'stateCode', 'stateName', 'address', 'phone', 'email', 'upiId',
           'bankName', 'accountNo', 'ifsc', 'salePrefix', 'purchasePrefix', 'terms',
           'nextSaleSeq', 'nextPurchaseSeq', 'nextVoucherSeq',
@@ -99,6 +133,7 @@ service cloud.firestore {
         && data.stateCode is string && data.stateCode.size() >= 1 && data.stateCode.size() <= 4
         && data.stateName is string && data.stateName.size() >= 1 && data.stateName.size() <= 80
         && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 160))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 60000))
         && (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 15))
         && (!('address' in data) || (data.address is string && data.address.size() <= 300))
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
@@ -130,7 +165,7 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
-    function isValidShopInvite(data, inviteId) {
+    function isValidShopInviteFields(data, inviteId) {
       return data.keys().hasAll(['id', 'shopId', 'shopName', 'email', 'displayName', 'role', 'invitedByUid', 'createdAt'])
         && data.keys().hasOnly(['id', 'shopId', 'shopName', 'email', 'displayName', 'role', 'invitedByUid', 'createdAt'])
         && data.id == inviteId
@@ -139,13 +174,12 @@ service cloud.firestore {
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && data.displayName is string && data.displayName.size() <= 120
         && data.role in ['admin', 'cashier']
-        && data.invitedByUid is string && data.invitedByUid.size() <= 128
-        && data.createdAt == request.time;
+        && data.invitedByUid is string && data.invitedByUid.size() <= 128;
     }
 
     function isValidItem(data, itemId, shopId) {
       return data.keys().hasAll(['id', 'shopId', 'name', 'barcode', 'hsn', 'category', 'unit', 'gstRate', 'minStock', 'batches', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'shopId', 'name', 'barcode', 'hsn', 'category', 'unit', 'gstRate', 'minStock', 'defaultScheme', 'batches', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'shopId', 'name', 'barcode', 'hsn', 'category', 'unit', 'gstRate', 'minStock', 'defaultScheme', 'imageUrl', 'batches', 'updatedAt'])
         && data.id == itemId
         && data.shopId == shopId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
@@ -156,6 +190,7 @@ service cloud.firestore {
         && data.gstRate in [0, 5, 12, 18, 28]
         && data.minStock is number && data.minStock >= 0
         && (!('defaultScheme' in data) || (data.defaultScheme is string && data.defaultScheme.size() <= 32))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 60000))
         && data.batches is list && data.batches.size() >= 1 && data.batches.size() <= 50
         && data.batches[0] is map
         && data.updatedAt is string && data.updatedAt.size() <= 32;
@@ -178,7 +213,7 @@ service cloud.firestore {
         && data.createdAt is string && data.createdAt.size() <= 32;
     }
 
-    function isValidInvoice(data, invoiceId, shopId) {
+    function isValidInvoiceFields(data, invoiceId, shopId) {
       return data.keys().hasAll([
           'id', 'shopId', 'invoiceNo', 'type', 'date', 'createdAt', 'partyId', 'partyName',
           'partyGstin', 'partyMobile', 'partyStateCode', 'partyStateName', 'taxMode', 'items',
@@ -187,14 +222,14 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'shopId', 'invoiceNo', 'type', 'date', 'createdAt', 'partyId', 'partyName',
-          'partyGstin', 'partyMobile', 'partyStateCode', 'partyStateName', 'taxMode', 'items',
+          'partyGstin', 'partyMobile', 'partyStateCode', 'partyStateName', 'taxMode', 'isTaxInclusive', 'refInvoiceNo', 'items',
           'subtotal', 'totalDiscount', 'taxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal',
           'roundOff', 'grandTotal', 'paymentMode', 'paidAmount', 'balanceAmount', 'notes', 'createdByUid'
         ])
         && data.id == invoiceId
         && data.shopId == shopId
         && data.invoiceNo is string && data.invoiceNo.size() >= 1 && data.invoiceNo.size() <= 64
-        && data.type in ['SALE', 'PURCHASE']
+        && data.type in ['SALE', 'PURCHASE', 'RETURN']
         && data.date is string && data.date.size() <= 20
         && data.createdAt is string && data.createdAt.size() <= 64
         && data.partyId is string && data.partyId.size() <= 128
@@ -204,6 +239,8 @@ service cloud.firestore {
         && data.partyStateCode is string && data.partyStateCode.size() <= 4
         && data.partyStateName is string && data.partyStateName.size() <= 80
         && data.taxMode in ['CGST_SGST', 'IGST']
+        && (!('isTaxInclusive' in data) || data.isTaxInclusive is bool)
+        && (!('refInvoiceNo' in data) || (data.refInvoiceNo is string && data.refInvoiceNo.size() <= 64))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 100
         && data.items[0] is map
         && data.subtotal is number
@@ -218,10 +255,10 @@ service cloud.firestore {
         && data.paidAmount is number && data.paidAmount >= 0
         && data.balanceAmount is number && data.balanceAmount >= 0
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
-        && data.createdByUid == request.auth.uid;
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
     }
 
-    function isValidPayment(data, paymentId, shopId) {
+    function isValidPaymentFields(data, paymentId, shopId) {
       return data.keys().hasAll([
           'id', 'shopId', 'voucherNo', 'date', 'createdAt', 'partyId', 'partyName',
           'direction', 'mode', 'amount', 'createdByUid'
@@ -242,7 +279,7 @@ service cloud.firestore {
         && data.amount is number && data.amount > 0
         && (!('referenceNo' in data) || (data.referenceNo is string && data.referenceNo.size() <= 120))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
-        && data.createdByUid == request.auth.uid;
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
     }
 
     function isValidStockMovement(data, movementId, shopId) {
@@ -255,7 +292,7 @@ service cloud.firestore {
         && data.itemName is string && data.itemName.size() <= 200
         && data.batchId is string && data.batchId.size() <= 128
         && data.batchNo is string && data.batchNo.size() <= 64
-        && data.type in ['OPENING', 'SALE', 'PURCHASE', 'ADJUSTMENT']
+        && data.type in ['OPENING', 'SALE', 'PURCHASE', 'ADJUSTMENT', 'RETURN']
         && data.qtyDelta is number
         && data.refNo is string && data.refNo.size() <= 64
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 200));
@@ -268,17 +305,18 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'shopId', 'label', 'billType', 'partyId', 'billDate',
-          'paymentMode', 'paidAmountInput', 'paidManuallyEdited', 'notes', 'items', 'updatedByUid', 'updatedAt'
+          'paymentMode', 'paidAmountInput', 'paidManuallyEdited', 'isTaxInclusive', 'notes', 'items', 'updatedByUid', 'updatedAt'
         ])
         && data.id == billId
         && data.shopId == shopId
         && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
-        && data.billType in ['SALE', 'PURCHASE']
+        && data.billType in ['SALE', 'PURCHASE', 'RETURN']
         && data.partyId is string && data.partyId.size() <= 128
         && data.billDate is string && data.billDate.size() <= 20
         && data.paymentMode in ['Cash', 'UPI', 'Credit', 'Bank']
         && data.paidAmountInput is string && data.paidAmountInput.size() <= 32
         && data.paidManuallyEdited is bool
+        && (!('isTaxInclusive' in data) || data.isTaxInclusive is bool)
         && data.notes is string && data.notes.size() <= 300
         && data.items is list && data.items.size() <= 50
         && (data.items.size() == 0 || data.items[0] is map)
@@ -342,19 +380,31 @@ service cloud.firestore {
     match /shopInvites/{inviteId} {
       allow get: if isSignedIn() && isValidId(inviteId)
         && (
-          (hasTokenEmail() && existing().email.lower() == request.auth.token.email.lower())
+          matchesAuthEmail(existing().email)
           || existing().invitedByUid == request.auth.uid
         );
       allow list: if isSignedIn() && resource.data.invitedByUid == request.auth.uid;
-      allow list: if hasTokenEmail() && resource.data.email == request.auth.token.email.lower();
+      allow list: if hasDirectTokenEmail() && resource.data.email == request.auth.token.email;
+      allow list: if hasDirectTokenEmail() && resource.data.email == request.auth.token.email.lower();
+      allow list: if hasIdentityEmail() && resource.data.email == request.auth.token.firebase.identities.email[0];
+      allow list: if hasIdentityEmail() && resource.data.email == request.auth.token.firebase.identities.email[0].lower();
       allow create: if isSignedIn() && isValidId(inviteId)
-        && isValidShopInvite(incoming(), inviteId)
+        && isValidShopInviteFields(incoming(), inviteId)
+        && incoming().createdAt == request.time
         && incoming().invitedByUid == request.auth.uid
         && isShopAdmin(incoming().shopId);
-      allow update: if false;
+      allow update: if isSignedIn() && isValidId(inviteId)
+        && isShopAdmin(existing().shopId)
+        && isValidShopInviteFields(incoming(), inviteId)
+        && incoming().id == existing().id
+        && incoming().shopId == existing().shopId
+        && incoming().email == existing().email
+        && incoming().invitedByUid == existing().invitedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'shopName']);
       allow delete: if isSignedIn() && isValidId(inviteId)
         && (
-          (hasTokenEmail() && existing().email.lower() == request.auth.token.email.lower())
+          matchesAuthEmail(existing().email)
           || isShopAdmin(existing().shopId)
         );
     }
@@ -403,15 +453,25 @@ service cloud.firestore {
             )
             || (
               uid == request.auth.uid
-              && hasTokenEmail()
-              && exists(/databases/$(database)/documents/shopInvites/$(shopId + '_' + request.auth.token.email.lower().replace('[^a-z0-9]', '_')))
-              && incoming().role == get(/databases/$(database)/documents/shopInvites/$(shopId + '_' + request.auth.token.email.lower().replace('[^a-z0-9]', '_'))).data.role
+              && hasMatchingInvite(shopId, incoming().role)
             )
           );
-        allow update: if isValidId(shopId) && isValidId(uid) && isShopAdmin(shopId)
+        allow update: if isValidId(shopId) && isValidId(uid)
           && isValidShopMember(incoming(), uid)
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'updatedAt']);
+          && (
+            (
+              isShopAdmin(shopId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'updatedAt'])
+            )
+            || (
+              isSignedIn()
+              && uid == request.auth.uid
+              && incoming().status == 'active'
+              && hasMatchingInvite(shopId, incoming().role)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'addedByUid', 'updatedAt'])
+            )
+          );
         allow delete: if isValidId(shopId) && isValidId(uid) && isShopAdmin(shopId)
           && uid != existing().addedByUid;
       }
@@ -441,18 +501,33 @@ service cloud.firestore {
       match /invoices/{invoiceId} {
         allow get, list: if isShopMember(shopId);
         allow create: if isValidId(shopId) && isValidId(invoiceId) && isShopMember(shopId)
-          && isValidInvoice(incoming(), invoiceId, shopId)
+          && isValidInvoiceFields(incoming(), invoiceId, shopId)
+          && incoming().createdByUid == request.auth.uid
           && (isShopAdmin(shopId) || incoming().type == 'SALE');
-        allow update: if false;
+        allow update: if isValidId(shopId) && isValidId(invoiceId) && isShopAdmin(shopId)
+          && isValidInvoiceFields(incoming(), invoiceId, shopId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().invoiceNo == existing().invoiceNo
+          && incoming().type == existing().type
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid;
         allow delete: if isValidId(shopId) && isValidId(invoiceId) && isShopAdmin(shopId);
       }
 
       match /payments/{paymentId} {
         allow get, list: if isShopMember(shopId);
         allow create: if isValidId(shopId) && isValidId(paymentId) && isShopMember(shopId)
-          && isValidPayment(incoming(), paymentId, shopId)
+          && isValidPaymentFields(incoming(), paymentId, shopId)
+          && incoming().createdByUid == request.auth.uid
           && (isShopAdmin(shopId) || incoming().direction == 'RECEIPT');
-        allow update: if false;
+        allow update: if isValidId(shopId) && isValidId(paymentId) && isShopAdmin(shopId)
+          && isValidPaymentFields(incoming(), paymentId, shopId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().voucherNo == existing().voucherNo
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid;
         allow delete: if isValidId(shopId) && isValidId(paymentId) && isShopAdmin(shopId);
       }
 
@@ -461,7 +536,10 @@ service cloud.firestore {
         allow create: if isValidId(shopId) && isValidId(movementId) && isShopMember(shopId)
           && isValidStockMovement(incoming(), movementId, shopId)
           && (isShopAdmin(shopId) || incoming().type == 'SALE');
-        allow update: if false;
+        allow update: if isValidId(shopId) && isValidId(movementId) && isShopAdmin(shopId)
+          && isValidStockMovement(incoming(), movementId, shopId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId;
         allow delete: if isValidId(shopId) && isValidId(movementId) && isShopAdmin(shopId);
       }
 

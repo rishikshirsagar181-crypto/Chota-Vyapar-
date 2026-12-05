@@ -9,6 +9,7 @@
         "email": { "type": "string", "maxLength": 200 },
         "displayName": { "type": "string", "maxLength": 120 },
         "activeShopId": { "type": "string", "maxLength": 128 },
+        "shopIds": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "displayName", "activeShopId"]
@@ -23,6 +24,7 @@
         "companyName": { "type": "string", "maxLength": 160 },
         "shopCategory": { "type": "string", "maxLength": 80 },
         "tagline": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 60000 },
         "gstin": { "type": "string", "maxLength": 15 },
         "stateCode": { "type": "string", "maxLength": 4 },
         "stateName": { "type": "string", "maxLength": 80 },
@@ -88,6 +90,7 @@
         "gstRate": { "type": "number" },
         "minStock": { "type": "number" },
         "defaultScheme": { "type": "string", "maxLength": 32 },
+        "imageUrl": { "type": "string", "maxLength": 60000 },
         "batches": { "type": "array" },
         "updatedAt": { "type": "string", "maxLength": 32 }
       },
@@ -115,17 +118,19 @@
     },
     "Invoice": {
       "title": "Invoice",
-      "description": "GST Sales or Purchase invoice with line items and tax totals.",
+      "description": "GST Sales, Purchase, or Credit Note Return invoice with line items and tax totals.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "shopId": { "type": "string", "maxLength": 128 },
         "invoiceNo": { "type": "string", "maxLength": 64 },
-        "type": { "type": "string", "enum": ["SALE", "PURCHASE"] },
+        "type": { "type": "string", "enum": ["SALE", "PURCHASE", "RETURN"] },
         "date": { "type": "string", "maxLength": 20 },
         "partyId": { "type": "string", "maxLength": 128 },
         "partyName": { "type": "string", "maxLength": 200 },
         "taxMode": { "type": "string", "enum": ["CGST_SGST", "IGST"] },
+        "isTaxInclusive": { "type": "boolean" },
+        "refInvoiceNo": { "type": "string", "maxLength": 64 },
         "items": { "type": "array" },
         "grandTotal": { "type": "number" },
         "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Credit", "Bank"] },
@@ -163,7 +168,7 @@
         "itemName": { "type": "string", "maxLength": 200 },
         "batchId": { "type": "string", "maxLength": 128 },
         "batchNo": { "type": "string", "maxLength": 64 },
-        "type": { "type": "string", "enum": ["OPENING", "SALE", "PURCHASE", "ADJUSTMENT"] },
+        "type": { "type": "string", "enum": ["OPENING", "SALE", "PURCHASE", "ADJUSTMENT", "RETURN"] },
         "qtyDelta": { "type": "number" },
         "refNo": { "type": "string", "maxLength": 64 }
       },
@@ -177,8 +182,9 @@
         "id": { "type": "string", "maxLength": 128 },
         "shopId": { "type": "string", "maxLength": 128 },
         "label": { "type": "string", "maxLength": 120 },
-        "billType": { "type": "string", "enum": ["SALE", "PURCHASE"] },
+        "billType": { "type": "string", "enum": ["SALE", "PURCHASE", "RETURN"] },
         "partyId": { "type": "string", "maxLength": 128 },
+        "isTaxInclusive": { "type": "boolean" },
         "items": { "type": "array" },
         "updatedByUid": { "type": "string", "maxLength": 128 }
       },
