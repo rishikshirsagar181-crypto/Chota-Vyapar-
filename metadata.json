@@ -1,5 +1,5 @@
 {
-  "name": "VyaparMarg ERP — GST Billing, Inventory & Khata",
+  "name": "Chota Vyapar ERP — GST Billing, Inventory & Khata",
   "description": "Modern GST Billing, Batch Inventory, Khata Ledger, and GSTR-1/3B Reporting web application for Indian businesses.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
